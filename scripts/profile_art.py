@@ -7,7 +7,7 @@
 Run with: uv run scripts/profile_art.py
 Env: GH_USER (default jvitorcosta), GITHUB_TOKEN (unused now; kept for the API rate limit if needed).
 
-Everything is plain SVG (the portrait is ASCII text, see make_ascii_portrait.py), because GitHub does
+Everything is plain SVG (the portrait is pixel art as shapes, see make_pixel_portrait.py), because GitHub does
 not load external images inside an SVG. If a data source can't be read, the existing file is kept and the script
 still exits 0 (the daily refresh must not fail on a flaky network).
 """
@@ -58,22 +58,20 @@ THEMES = {
 }
 
 
-def portrait(mode: str, ink: str) -> str:
-    """The coloured ASCII portrait: one <tspan> per row, with nested tspans for runs of one colour. Every
-    character gets its own x, so it stays inside its frame whatever monospace font the device has
-    (where textLength is ignored, the face spilled over the border)."""
-    rows = json.loads((ASSETS / f"portrait-{mode}.json").read_text(encoding="utf-8"))
-    cols = max(sum(len(t) for t, _ in runs) for runs in rows)
-    pitch, step, glyph = 2.7, 6.0, 3.4
-    # Centred in the 168x168 box at (18, 16): its middle is (102, 100); a capital rises 4.4 above the baseline.
-    left = 102 - ((cols - 1) * pitch + glyph) / 2
-    top = 100 - ((len(rows) - 1) * step - 4.4) / 2
-    out = []
-    for i, runs in enumerate(rows):
-        line = "".join(f'<tspan fill="{c}">{esc(t)}</tspan>' for t, c in runs)
-        xs = " ".join(f"{left + k * pitch:.1f}" for k in range(sum(len(t) for t, _ in runs)))
-        out.append(f'<tspan x="{xs}" y="{top + i * step:.1f}">{line}</tspan>')
-    return f'<text class="m" font-size="6.0" fill="{ink}" xml:space="preserve" aria-hidden="true">{"".join(out)}</text>'
+def portrait() -> str:
+    """My pixel-art portrait (see make_pixel_portrait.py) as one path per colour, each run of equal cells
+    a rectangle. Shapes, not text, so it looks the same on every device and stays inside its frame."""
+    art = json.loads((ASSETS / "portrait.json").read_text(encoding="utf-8"))
+    size = len(art["rows"])
+    cell = 156 / size
+    runs: dict[str, list[str]] = {}
+    for y, row in enumerate(art["rows"]):
+        for m in re.finditer(r"(\d)\1*", row):
+            # In cell units, a touch taller than a cell so no seam shows between rows when scaled.
+            runs.setdefault(m[1], []).append(f"M{m.start()} {y}h{len(m[0])}v1.08h-{len(m[0])}z")
+    paths = "".join(f'<path fill="{art["palette"][int(k)]}" d="{"".join(v)}"/>' for k, v in sorted(runs.items()))
+    # 156x156, centred in the 168x168 box at (18, 16).
+    return f'<g transform="translate(24 22) scale({cell:.5f})" shape-rendering="crispEdges">{paths}</g>'
 
 
 def header(mode: str) -> str:
@@ -82,12 +80,12 @@ def header(mode: str) -> str:
     out = [
         '<svg xmlns="http://www.w3.org/2000/svg" width="840" height="220" viewBox="0 0 840 220">',
         "<title>Vitor Pinheiro, AI/ML Software Engineer</title>",
-        f"<style>text{{font-family:{SANS}}} .m{{font-family:{MONO}}}</style>",
+        f"<style>text{{font-family:{SANS}}}</style>",
         f'<rect x="2" y="2" width="836" height="216" rx="20" fill="{t["bg"]}" stroke="{t["edge"]}" stroke-width="4"/>',
         # The portrait is laid out in a 168x168 box at (18, 16); scale that box to 180x180 at (20, 20).
         f'<g transform="translate(20 20) scale({180 / 168:.4f}) translate(-18 -16)">',
         f'<rect x="18" y="16" width="168" height="168" rx="10" fill="{t["chip"]}" stroke="{t["accent"]}" stroke-width="2.5"/>',
-        portrait(mode, t["ink"]),
+        portrait(),
         "</g>",
         f'<text x="236" y="108" font-size="60" font-weight="800" fill="{t["ink"]}">Vitor Pinheiro</text>',
         f'<text x="236" y="160" font-size="34" font-weight="700" fill="{t["accent"]}">AI/ML Software Engineer</text>',
@@ -102,11 +100,11 @@ def header_phone(mode: str) -> str:
     out = [
         '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450" viewBox="0 0 600 450">',
         "<title>Vitor Pinheiro, AI/ML Software Engineer</title>",
-        f"<style>text{{font-family:{SANS}}} .m{{font-family:{MONO}}}</style>",
+        f"<style>text{{font-family:{SANS}}}</style>",
         f'<rect x="2" y="2" width="596" height="446" rx="24" fill="{t["bg"]}" stroke="{t["edge"]}" stroke-width="4"/>',
         f'<g transform="translate(175 30) scale({250 / 168:.4f}) translate(-18 -16)">',
         f'<rect x="18" y="16" width="168" height="168" rx="10" fill="{t["chip"]}" stroke="{t["accent"]}" stroke-width="2"/>',
-        portrait(mode, t["ink"]),
+        portrait(),
         "</g>",
         f'<text x="300" y="358" text-anchor="middle" font-size="62" font-weight="800" fill="{t["ink"]}">Vitor Pinheiro</text>',
         f'<text x="300" y="410" text-anchor="middle" font-size="36" font-weight="700" fill="{t["accent"]}">AI/ML Software Engineer</text>',
